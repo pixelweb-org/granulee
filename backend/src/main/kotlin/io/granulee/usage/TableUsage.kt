@@ -31,6 +31,9 @@ data class LoggedSelect(
     val via: List<String>,
 )
 
+/** A query shape with its latest run as it was sent, and the default database of the session that ran it. */
+data class LoggedShape(val usage: UsageQuery, val example: String, val database: String)
+
 data class UsageColumn(
     val name: String,
     val type: String,

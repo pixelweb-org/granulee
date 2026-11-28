@@ -40,17 +40,14 @@ internal class HttpChConnection(private val client: Client, private val mapper: 
             client.query(sql, qs).get().use { response ->
                 response.inputStream.use { it.readAllBytes() }
                 val wallMs = (System.nanoTime() - started) / 1e6
-                ExecStats(response.readRows, response.writtenRows, serverElapsedMs(response.responseHeaders) ?: wallMs, queryId)
+                val summary = response.responseHeaders.entries.firstOrNull { it.key.equals("X-ClickHouse-Summary", ignoreCase = true) }?.value
+                ExecStats(
+                    response.readRows, response.writtenRows, summaryNumber(summary, "elapsed_ns")?.takeIf { it > 0 }?.let { it / 1e6 } ?: wallMs, queryId,
+                    readBytes = summaryNumber(summary, "read_bytes"), resultRows = summaryNumber(summary, "result_rows"),
+                    memoryBytes = summaryNumber(summary, "memory_usage")?.takeIf { it > 0 },
+                )
             }
         }
-    }
-
-    /** The server's own elapsed time from the X-ClickHouse-Summary header, when it sends one. */
-    private fun serverElapsedMs(headers: Map<String, String>): Double? {
-        val summary = headers.entries.firstOrNull { it.key.equals("X-ClickHouse-Summary", ignoreCase = true) }?.value
-            ?: return null
-        val ns = Regex("\"elapsed_ns\"\\s*:\\s*\"?(\\d+)").find(summary)?.groupValues?.get(1)?.toLongOrNull()
-        return ns?.takeIf { it > 0 }?.let { it / 1e6 }
     }
 
     private fun <T> run(block: () -> T): T = try {
@@ -67,6 +64,10 @@ internal class HttpChConnection(private val client: Client, private val mapper: 
         runCatching { client.close() }
     }
 }
+
+/** One number of the X-ClickHouse-Summary header, which is JSON with its numbers as text. */
+internal fun summaryNumber(summary: String?, key: String): Long? =
+    summary?.let { Regex("\"$key\"\\s*:\\s*\"?(\\d+)").find(it)?.groupValues?.get(1)?.toLongOrNull() }
 
 /** ClickHouse errors carry the query and a stack hint; keep the sentence a person needs. */
 internal fun cleanMessage(raw: String): String {

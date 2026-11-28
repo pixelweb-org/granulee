@@ -6,6 +6,7 @@ import { OverviewPage } from './pages/OverviewPage';
 import { ExplorerPage } from './pages/ExplorerPage';
 import { IndexesPage } from './pages/IndexesPage';
 import { UsagePage } from './pages/UsagePage';
+import { QueryOptimizerPage } from './pages/QueryOptimizerPage';
 import { TablePage } from './pages/TablePage';
 import { RecommendationsListPage } from './pages/RecommendationsListPage';
 import { RecommendationsPage } from './pages/RecommendationsPage';
@@ -46,6 +47,7 @@ function Pages({ admin }: { admin: boolean }) {
         <Route path="tables/:sourceId/:database/:table" element={<TablePage />} />
         <Route path="tables/:sourceId/:database/:table/indexes" element={<IndexesPage />} />
         <Route path="tables/:sourceId/:database/:table/usage" element={<UsagePage />} />
+        <Route path="tables/:sourceId/:database/:table/queries" element={<QueryOptimizerPage />} />
         <Route path="recommendations" element={<RecommendationsListPage />} />
         <Route path="recommendations/:sourceId/:database/:table" element={<RecommendationsPage />} />
         <Route path="trials" element={<TrialsPage />} />

@@ -23,6 +23,9 @@ single statement touches the production table.
 - **Measures indexes instead of guessing**: every logged query is planned with `EXPLAIN indexes = 1`, so
   you see what each skip index, projection and key actually drops. On servers with `EXPLAIN WHATIF`,
   candidate indexes are estimated before anything is built.
+- **Takes slow queries apart**: the costliest logged queries of a table, cut into subqueries and clauses
+  you can run one at a time, with advice on how to write them better and a run of the rewrite next to the
+  original.
 - **Runs trials** on a sample: size per column, column scans, insert throughput, replayed queries with
   their plans, and on request every sensible codec per column. A timing only counts as better or worse
   outside the server's own run-to-run noise.

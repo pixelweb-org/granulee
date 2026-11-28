@@ -82,7 +82,7 @@ class UsageService(private val sources: SourceService, private val snapshots: Sn
 }
 
 /** system.query_log for one table, under each of the names queries reach it by ("database.table"). */
-internal class TableLog(private val ch: ChConnection, private val days: Int, private val names: List<String>) {
+class TableLog(private val ch: ChConnection, private val days: Int, private val names: List<String>) {
     private val scope = "event_date >= today() - $days AND type = 'QueryFinish' AND is_initial_query AND " +
         "hasAny(tables, [${names.joinToString(", ") { Sql.lit(it) }}]) AND $NOT_GRANULEE"
 
@@ -166,4 +166,37 @@ internal class TableLog(private val ch: ChConnection, private val days: Int, pri
         LIMIT 1
         """.trimIndent(),
     )?.let { it.str("q") to it.str("d") }
+
+    /**
+     * The SELECT shapes that took the most time in the window, each with its latest run as it was sent. With `pretty`
+     * the server lays that run out over several lines; older servers cannot, and the statement fails there.
+     */
+    fun costly(limit: Int, pretty: Boolean): List<LoggedShape> = ch.query(
+        """
+        SELECT substring(normalizeQuery(any(query)), 1, 4000) AS q, toString(normalized_query_hash) AS h, toInt64(count()) AS c,
+               toFloat64(quantileExact(0.5)(query_duration_ms)) AS median_ms, toFloat64(quantileExact(0.95)(query_duration_ms)) AS p95_ms,
+               toInt64(sum(query_duration_ms)) AS total_ms, toInt64(avg(read_rows)) AS avg_rows, toInt64(avg(read_bytes)) AS avg_bytes,
+               toInt64(avg(result_rows)) AS avg_result, toInt64(toUnixTimestamp(max(event_time))) AS last_seen,
+               ${if (pretty) "ifNull(formatQueryOrNull(argMax(query, event_time)), argMax(query, event_time))" else "argMax(query, event_time)"} AS example,
+               argMax(current_database, event_time) AS d
+        FROM system.query_log
+        WHERE $scope AND query_kind = 'Select'
+        GROUP BY normalized_query_hash
+        ORDER BY total_ms DESC, c DESC
+        LIMIT $limit
+        """.trimIndent(),
+    ).map {
+        LoggedShape(
+            UsageQuery(
+                it.str("q"), it.long("c"), 0.0, it.double("median_ms"), it.double("p95_ms"), it.long("total_ms"), it.long("avg_rows"), it.long("avg_bytes"),
+                it.long("avg_result"), Instant.ofEpochSecond(it.long("last_seen")).toString(), hash = it.str("h"),
+            ),
+            it.str("example"), it.str("d"),
+        )
+    }
+
+    /** How many SELECT shapes the window holds for the table, and the time all their runs took together. */
+    fun selectShapes(): Pair<Long, Long> = ch.first(
+        "SELECT toInt64(uniqExact(normalized_query_hash)) AS shapes, toInt64(sum(query_duration_ms)) AS total_ms FROM system.query_log WHERE $scope AND query_kind = 'Select'",
+    ).let { (it?.long("shapes") ?: 0) to (it?.long("total_ms") ?: 0) }
 }

@@ -698,3 +698,79 @@ POST   /api/trials             TrialRequest            -> Trial            (star
 POST   /api/trials/{id}/cancel                         -> Trial
 DELETE /api/trials/{id}                                -> 204              (drops both scratch tables)
 */
+
+/** One piece of a logged query: the query itself, a subquery, or one of their clauses. */
+export interface QueryPart {
+  key: string;
+  level: number;
+  kind: 'query' | 'subquery' | 'filter' | 'group' | 'join';
+  title: string;
+  note: string | null;
+  sql: string;
+  runnable: boolean;
+}
+
+export interface QueryAdvice {
+  rule: string;
+  severity: 1 | 2;
+  title: string;
+  text: string;
+  part: string; // key of the part it is about
+  rewrite: string | null;
+  runnable: boolean; // the rewrite can be run next to the original
+}
+
+export interface OptimizerQuery {
+  label: string;
+  hash: string;
+  normalized: string;
+  sql: string; // the latest run, with its values
+  database: string;
+  count: number;
+  medianMs: number;
+  p95Ms: number;
+  totalMs: number;
+  avgReadRows: number;
+  avgResultRows: number;
+  values: string[];
+  parts: QueryPart[];
+  advice: QueryAdvice[];
+  granulesRead: number | null;
+  granulesTotal: number | null;
+}
+
+export interface TableQueries {
+  available: boolean;
+  message: string | null;
+  windowDays: number;
+  shapes: number;
+  totalMs: number;
+  user: string;
+  queries: OptimizerQuery[];
+}
+
+export interface PartRun {
+  ms: number | null;
+  readRows: number | null;
+  readBytes: number | null;
+  resultRows: number | null;
+  memoryBytes: number | null;
+  error: string | null;
+}
+
+export interface PartRows {
+  columns: string[];
+  rows: (string | null)[][];
+  more: boolean;
+  error: string | null;
+}
+
+export interface QueryComparison {
+  originalMs: number[];
+  rewriteMs: number[];
+  originalRows: number | null;
+  rewriteRows: number | null;
+  sameResult: boolean | null;
+  verdict: 'faster' | 'slower' | 'unclear';
+  error: string | null;
+}
