@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.22.0](https://github.com/pixelweb-org/granulee/compare/v0.21.0...v0.22.0) (2026-11-28)
+
+
+### Features
+
+* query optimizer tab that takes a table's costliest queries apart ([cfe785a](https://github.com/pixelweb-org/granulee/commit/cfe785aa5028c5e00560c02cc373d7ac0a65ca97))
+* query optimizer tab that takes a table's costliest queries apart ([cbb8a0a](https://github.com/pixelweb-org/granulee/commit/cbb8a0adcabfcc67ee46ef16a8ad0272bb53984a))
+
 ## [0.21.0](https://github.com/pixelweb-org/granulee/compare/v0.20.0...v0.21.0) (2026-11-28)
 
 
