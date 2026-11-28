@@ -27,7 +27,16 @@ fun Row.bool(key: String): Boolean = when (val v = this[key]) {
 /** The server refused a statement or could not be reached; the message is the sentence a person needs. */
 class ChException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 
-data class ExecStats(val readRows: Long, val writtenRows: Long, val elapsedMs: Double, val queryId: String? = null)
+data class ExecStats(
+    val readRows: Long,
+    val writtenRows: Long,
+    val elapsedMs: Double,
+    val queryId: String? = null,
+    // From the server's summary of the statement, where it sends one.
+    val readBytes: Long? = null,
+    val resultRows: Long? = null,
+    val memoryBytes: Long? = null,
+)
 
 /**
  * One ClickHouse server. Everything Granulee asks of a server goes through these three calls, so what reads

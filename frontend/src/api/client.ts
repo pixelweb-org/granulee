@@ -1,5 +1,9 @@
 import type {
   ApplyPlan,
+  PartRows,
+  PartRun,
+  QueryComparison,
+  TableQueries,
   ConnectionTest,
   DatabaseDetail,
   DatabaseList,
@@ -120,6 +124,17 @@ export const api = {
   /** Plans the latest run of one logged query shape with EXPLAIN. Nothing is executed. */
   queryPlan: (source: string, database: string, table: string, hash: string) =>
     request<QueryExplain>('GET', `${tablePath(source, database, table)}/query-plan${qs({ hash })}`),
+  /** The table's costliest logged queries, taken apart, with advice. Each is planned with EXPLAIN; nothing is executed. */
+  tableQueries: (source: string, database: string, table: string) => request<TableQueries>('GET', `${tablePath(source, database, table)}/query-optimizer`),
+  /** Runs a query or a subquery on the server: read-only, at most ten seconds. */
+  runPart: (source: string, database: string, table: string, sql: string, db: string) =>
+    request<PartRun>('POST', `${tablePath(source, database, table)}/query-optimizer/run`, { sql, database: db }),
+  partRows: (source: string, database: string, table: string, sql: string, db: string) =>
+    request<PartRows>('POST', `${tablePath(source, database, table)}/query-optimizer/rows`, { sql, database: db }),
+  explainPart: (source: string, database: string, table: string, sql: string, db: string) =>
+    request<QueryExplain>('POST', `${tablePath(source, database, table)}/query-optimizer/explain`, { sql, database: db }),
+  compareQueries: (source: string, database: string, table: string, original: string, rewrite: string, db: string) =>
+    request<QueryComparison>('POST', `${tablePath(source, database, table)}/query-optimizer/compare`, { original, rewrite, database: db }),
   indexUsage: (source: string, database: string, table: string) =>
     request<TableIndexUsage>('GET', `/sources/${e(source)}/databases/${e(database)}/tables/${e(table)}/index-usage`),
   indexWhatIf: (source: string, database: string, table: string, candidates: TrialIndex[]) =>

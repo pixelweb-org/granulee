@@ -141,6 +141,8 @@ Without a session only two things answer: `/api/health` and the sign-in. (The fi
 are served to anyone; they hold no data.) A signed-in user can, on their own data sources only,
 
 - read table schemas and the texts of logged queries,
+- run a `SELECT` on the server from the Query optimizer tab, read-only and for at most ten seconds, and see
+  its first 100 rows: whatever the ClickHouse user of that source may read,
 - start trials, which copy sampled rows into the scratch database,
 - run the `ALTER TABLE` statements of a trial on the production table, if the ClickHouse user of that
   source is allowed to.

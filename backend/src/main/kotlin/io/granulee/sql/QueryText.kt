@@ -2,9 +2,9 @@ package io.granulee.sql
 
 // Logged queries as text: what can be said about one, and done to one, without parsing it.
 
-/** A logged query as EXPLAIN or a replay takes it: no trailing semicolon or FORMAT clause. */
+/** A logged query as EXPLAIN or a replay takes it: no trailing semicolon or FORMAT clause (formatQuery writes the format in backticks). */
 fun cleanQuery(query: String): String =
-    query.trim().trimEnd(';').replace(Regex("\\s+FORMAT\\s+\\w+\\s*$", RegexOption.IGNORE_CASE), "")
+    query.trim().trimEnd(';').replace(Regex("\\s+FORMAT\\s+`?\\w+`?\\s*$", RegexOption.IGNORE_CASE), "")
 
 /** Points a logged query at another table: `target` stands wherever the query names database.table or table. */
 fun rewriteQuery(query: String, database: String, table: String, target: String): String {

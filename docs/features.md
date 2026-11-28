@@ -33,6 +33,30 @@ log, with its real values, and asks ClickHouse how it would run it now: how many
 reads, which index steps narrow it and by how much, whether a projection answers it, what moved to
 `PREWHERE`, and the pipeline. The query is planned, not executed.
 
+## Query optimizer
+
+The Query optimizer tab of a table is about the queries, not the table: it lists the SELECT shapes that took
+the most time in the query-log window, costliest first, and takes the picked one apart.
+
+- **Parts.** The query is cut into its subqueries and the `WHERE`, `GROUP BY` and `JOIN` clauses of each.
+  A query or a subquery can be run by itself, which shows where the time and the rows go: rows read and
+  returned, time, data read. "Run every part" does that for all of them, and the bars then show each part
+  against the full query. "Explain this part" plans it with `EXPLAIN indexes = 1`, and "Edit values" lets
+  you run it with other values than the logged ones.
+- **Advice.** Granulee checks the query's text and its plan for patterns it is sure of: groups that are
+  built only to be counted (`uniqExact` instead), an `ORDER BY` in a subquery whose order the outer query
+  throws away, a join against a subquery that reads its whole table, `SELECT *`, a filter that narrows
+  nothing, a filter that misses the first sorting-key column. Where the rule can write the query better it
+  shows the rewrite.
+- **Run both and compare** runs the original and the rewrite in turns, three counted runs each, and
+  compares a checksum of their results. As in a trial, a rewrite is "clearly faster" only when none of its
+  runs took as long as a run of the original.
+
+Listing the queries plans each one with `EXPLAIN` and executes nothing. Running a part or a comparison
+executes it on the server, when you ask for it: as the source's user, with `readonly = 1` and at most ten
+seconds. Only a single `SELECT` is accepted. The advice comes from fixed rules, not from a language model,
+so it says nothing about a query it does not recognise.
+
 ## Indexes and projections
 
 The "Indexes & projections" tab of a table measures what is there instead of guessing.

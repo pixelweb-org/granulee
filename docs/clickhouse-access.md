@@ -34,6 +34,11 @@ With `SELECT` on a table Granulee can ask ClickHouse about the logged queries on
 - `EXPLAIN WHATIF` when you ask for an estimate of candidate skip indexes (servers that have it). This one
   **does read table data**: ClickHouse builds the hypothetical index in memory. It only runs on request.
 
+The Query optimizer tab uses the same grant, and goes further on request: "Run this part", "Run every part"
+and "Run both and compare" **execute** a logged query, one of its subqueries or a rewrite on the server, and
+"Show the first 100 rows" returns rows to the page. Every such statement is a single `SELECT`, sent with
+`readonly = 1` and `max_execution_time = 10`. A query that joins other tables needs `SELECT` on those too.
+
 Without this grant Granulee falls back to reading the columns off the query text after `WHERE`.
 
 ### Trials
@@ -84,6 +89,8 @@ normalized form, with literals replaced by `?`. Treat the data directory as you 
 - **Scans** are a handful of queries on system tables, plus one `EXPLAIN QUERY TREE` per frequent query
   shape, within a time budget.
 - **The index tab** plans up to a few dozen logged queries with `EXPLAIN` when you open it.
+- **The Query optimizer tab** plans up to 30 logged queries when you open it. A part you run costs what
+  that query costs, at most ten seconds each; a comparison runs both queries four times.
 - **Trials** are real work: an `INSERT … SELECT` of the sample, full merges of the trial tables and the
   replay. The sample size is yours to choose; the setup page proposes 1% of the table, at least 10 million
   rows, and shows the scratch space it will need.

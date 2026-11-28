@@ -346,3 +346,32 @@ fieldset.group legend { padding: 0 6px; font-size: 0.875rem; font-weight: 700; c
 .bd-chart-tip-name { color: var(--cinza-texto); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bd-chart-live:empty { display: none; }
 .bd-chart-tablewrap { overflow-x: auto; }
+
+/* Query optimizer */
+.qo { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.qo__list { flex: 1 1 340px; min-width: 0; }
+.qo__main { flex: 3 1 720px; min-width: 0; }
+.qo__split { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.qo__tree { flex: 1 1 380px; min-width: 0; }
+.qo__part { flex: 1.4 1 460px; min-width: 0; }
+.qo-rows { padding: 4px 0; display: flex; flex-direction: column; }
+.qo-rows > .g-rowbtn { border-top: 1px solid var(--cinza-claro); }
+.qo-rows > .g-rowbtn:first-child { border-top: 0; }
+.qo-rows > .g-rowbtn:hover { background: var(--bg-start); }
+.qo-rows > .g-rowbtn[aria-pressed="true"] { background: var(--superficie-2); box-shadow: inset 3px 0 0 var(--laranja-varejo); }
+.qo-rows > .g-rowbtn:focus-visible { outline: 2px solid var(--azul-texto); outline-offset: -2px; }
+.qo-query { flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px 16px; }
+.qo-query > span { display: flex; align-items: center; gap: 10px; width: 100%; }
+.qo-node { padding: 10px 16px; }
+.qo-node__indent { flex: none; align-self: stretch; border-right: 2px solid var(--cinza-claro); margin-right: 4px; }
+.qo-node__time { width: 120px; flex: none; display: flex; align-items: center; gap: 8px; }
+.qo-node__time .g-track { min-width: 40px; }
+.qo-chip { padding: 2px 6px; border-radius: var(--radius-sm); color: var(--branco); white-space: nowrap; }
+.qo-small { font-size: 0.8125rem; }
+.qo-edit { width: 100%; min-height: 220px; font-family: var(--font-mono); font-size: 13px; line-height: 1.6; resize: vertical; }
+.qo-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
+.qo-advice { display: flex; flex-direction: row; flex-wrap: wrap; gap: 24px; }
+.qo-advice > div { flex: 1 1 380px; min-width: 0; }
+.qo-advice.is-shown { border-color: var(--laranja-varejo); }
+.qo .g-code { max-height: 340px; overflow: auto; }
+.qo-result { overflow-x: auto; max-height: 420px; overflow-y: auto; }

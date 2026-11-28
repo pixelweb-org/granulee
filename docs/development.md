@@ -68,6 +68,7 @@ the ones above it in this table, so there are no cycles; `PackageDependenciesTes
 | `trial` | Trials from plan to result: the run (`TrialRun`, `QueryReplay`, `CodecBakeoff`), the DDL and migration SQL, the report, applying a candidate, `/api/trials`. |
 | `usage` | How a table was queried, from `system.query_log`. |
 | `index` | What skip indexes, projections and keys do for the logged queries, and `EXPLAIN WHATIF` estimates. |
+| `optimizer` | The costliest logged queries of a table taken apart, the advice rules, and running a part or a rewrite read-only. |
 | `explorer` | Overview, databases, the table page and its recommendations. |
 | `sqlite` | The storage: `granulee.db`, its schema, and the implementation of every feature's `…Storage` interface. |
 | `web` | Error answers, `/api/health`, serving the frontend. |
