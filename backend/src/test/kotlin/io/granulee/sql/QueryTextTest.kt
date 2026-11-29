@@ -57,6 +57,12 @@ class QueryTextTest {
         val target = "`s`.`t`"
         assertEquals("SELECT events_count FROM $target", rewriteQuery("SELECT events_count FROM events", "analytics", "events", target))
         assertEquals("SELECT events(1) FROM other.events", rewriteQuery("SELECT events(1) FROM other.events", "analytics", "events", target))
+        // A column written with database and table follows the table; a bare name before a dot may be something else.
+        assertEquals(
+            "SELECT hex FROM $target ARRAY JOIN $target.navModes",
+            rewriteQuery("SELECT hex FROM analytics.events ARRAY JOIN analytics.events.navModes", "analytics", "events", target),
+        )
+        assertEquals("SELECT events.url FROM $target", rewriteQuery("SELECT events.url FROM analytics.events", "analytics", "events", target))
     }
 
     @Test

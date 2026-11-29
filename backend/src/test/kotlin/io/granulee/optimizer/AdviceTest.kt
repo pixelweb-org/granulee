@@ -96,6 +96,36 @@ class AdviceTest {
         // An index before the key already left almost nothing: the key keeping all 152 of 152 costs nothing.
         assertNull(AdviceRules.fromPlan(null, plan(355_384, 152, 152), listOf("db.t"), 1, 30).firstOrNull())
     }
+
+    @Test
+    fun `a query on a Buffer table that the table would answer from a projection is told so, and keeps its GROUP BY`() {
+        val sql = "SELECT count(*) FROM (SELECT hex FROM db.t_buf GROUP BY hex)"
+        val onTable = "SELECT count(*) FROM (SELECT hex FROM `db`.`t` GROUP BY hex)"
+        val names = listOf("db.t", "db.t_buf")
+        val fromProjection = QueryExplain(granulesTotal = 81, granulesRead = 81, projection = "c_hex")
+        val advice = AdviceRules.of(QueryParts.scope(sql), sql, onTable, fromProjection, names, 12, 30)
+        // The projection answers the GROUP BY; uniqExact would lose it.
+        assertEquals(listOf("through-buffer"), advice.map { it.rule })
+        assertEquals(onTable, advice.single().rewrite)
+        assertTrue("db.t_buf, a Buffer table in front of db.t" in advice.single().text && "from the projection c_hex" in advice.single().text, advice.single().text)
+
+        // Named directly, the same query has nothing to be told, and still no uniqExact.
+        assertTrue(AdviceRules.of(QueryParts.scope(onTable), onTable, onTable, fromProjection, names, 12, 30).isEmpty())
+        // Without a projection the groups are built to be counted, on the table or through the buffer.
+        val plain = QueryExplain(granulesTotal = 5000, granulesRead = 40)
+        assertEquals(listOf("count-of-groups"), AdviceRules.of(QueryParts.scope(sql), sql, onTable, plain, names, 12, 30).map { it.rule })
+    }
+
+    @Test
+    fun `a bare count on a Buffer table reads the table where the table itself would not read a row`() {
+        val names = listOf("db.t", "db.t_buf")
+        fun rules(sql: String, onTable: String, plan: QueryExplain = QueryExplain()) = AdviceRules.of(QueryParts.scope(sql), sql, onTable, plan, names, 5, 30).map { it.rule }
+        assertEquals(listOf("through-buffer"), rules("SELECT count(*) FROM db.t_buf", "SELECT count(*) FROM `db`.`t`"))
+        // A filter makes it a read like any other, and a plan that failed says nothing.
+        assertTrue(rules("SELECT count(*) FROM db.t_buf WHERE a = 1", "SELECT count(*) FROM `db`.`t` WHERE a = 1").isEmpty())
+        assertTrue(rules("SELECT count(*) FROM db.t_buf", "SELECT count(*) FROM `db`.`t`", QueryExplain(error = "no")).isEmpty())
+        assertTrue(rules("SELECT count(*) FROM db.t", "SELECT count(*) FROM db.t").isEmpty())
+    }
 }
 
 class RunGuardTest {

@@ -21,6 +21,39 @@ data class Advice(
  */
 internal object AdviceRules {
 
+    /**
+     * Everything the rules say about one query. `sql` is the query as it is written and `onTable` the same with the
+     * table itself where it names a Buffer table in front of it; `plan` is the plan of `onTable`.
+     */
+    fun of(root: SelectScope?, sql: String, onTable: String, plan: QueryExplain, names: List<String>, runs: Long?, days: Int): List<Advice> {
+        val text = root?.let { fromText(it) }.orEmpty()
+        // A GROUP BY that a projection answers is cheaper than any way of writing the query without it.
+        val kept = if (plan.projection != null) text.filter { it.rule != "count-of-groups" } else text
+        return (kept + listOfNotNull(throughBuffer(root, sql, onTable, plan, names)) + fromPlan(root, plan, names, runs, days)).sortedByDescending { it.severity }
+    }
+
+    /**
+     * A query on a Buffer table that the table behind it would answer from a projection or from its row counts.
+     * Through the Buffer table ClickHouse uses neither, so the plan of the table says less than the query costs.
+     */
+    private fun throughBuffer(root: SelectScope?, sql: String, onTable: String, plan: QueryExplain, names: List<String>): Advice? {
+        if (onTable == sql || plan.error != null) return null
+        val buffers = names.drop(1)
+        val counted = root != null && plan.granulesTotal == null && root.children.isEmpty() && root.joins.isEmpty() &&
+            root.fromTable?.replace("`", "")?.let { t -> buffers.any { it == t || it.substringAfter('.') == t } } == true &&
+            root.whereAt < 0 && root.prewhereAt < 0 && root.groupAt < 0 && root.selectItems.size == 1 && root.tokens[root.selectItems[0].first].word("count")
+        val answered = plan.projection?.let { "from the projection $it" } ?: if (counted) "from the row counts of its parts, without reading a row" else return null
+        val table = names.first()
+        val buffer = buffers.firstOrNull { it.substringAfter('.') in sql } ?: "a Buffer table"
+        return Advice(
+            "through-buffer", 2, "Through the Buffer table the query reads the whole table",
+            "The query names $buffer, a Buffer table in front of $table. Asked of $table itself, ClickHouse answers it $answered. Through the Buffer table it does neither " +
+                "and reads the table's rows instead, so the plan shown here is the table's, not what this query costs. If the result can do without the rows that are " +
+                "still in the buffer, name $table in the query.",
+            "root", onTable, true,
+        )
+    }
+
     fun fromText(root: SelectScope): List<Advice> =
         all(root).flatMap { s -> listOfNotNull(countOfGroups(root, s), orderInSubquery(root, s), star(s)) + unfilteredJoins(s) }
 

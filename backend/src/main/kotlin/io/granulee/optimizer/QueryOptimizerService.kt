@@ -67,8 +67,9 @@ class QueryOptimizerService(private val sources: SourceService) {
         val sql = cleanQuery(shape.example)
         val root = QueryParts.scope(sql)
         // A query on a Buffer table in front is planned against the table behind it.
-        val plan = Explain.of(ch, rewriteBuffers(sql, via, target), names.first(), pipeline = false, settings = planning, projections = projections, database = shape.database)
-        val advice = (root?.let { AdviceRules.fromText(it) }.orEmpty() + AdviceRules.fromPlan(root, plan, names, u.count, days)).sortedByDescending { it.severity }
+        val onTable = rewriteBuffers(sql, via, target)
+        val plan = Explain.of(ch, onTable, names.first(), pipeline = false, settings = planning, projections = projections, database = shape.database)
+        val advice = AdviceRules.of(root, sql, onTable, plan, names, u.count, days)
         return OptimizerQuery(
             label, u.hash, u.query, sql, shape.database, u.count, u.medianMs, u.p95Ms, u.totalMs, u.avgReadRows, u.avgResultRows,
             QueryParts.literals(sql), root?.let { QueryParts.of(it) } ?: QueryParts.of(sql), advice, plan.granulesRead, plan.granulesTotal,
@@ -126,9 +127,9 @@ class QueryOptimizerService(private val sources: SourceService) {
         val via = SystemTables.bufferTables(ch)["$database.$table"].orEmpty()
         val names = listOf("$database.$table") + via
         val projections = runCatching { Projections.of(ch, database, table, source.queryLogWindowDays).map { it.name }.toSet() }.getOrDefault(emptySet())
-        val plan = Explain.of(ch, rewriteBuffers(select, via, Sql.table(database, table)), names.first(), pipeline = true, settings = planning, projections = projections, database = defaultDatabase)
-        val advice = textAdvice + AdviceRules.fromPlan(root, plan, names, null, source.queryLogWindowDays)
-        return QueryAnalysis(select, parts, advice.sortedByDescending { it.severity }, plan)
+        val onTable = rewriteBuffers(select, via, Sql.table(database, table))
+        val plan = Explain.of(ch, onTable, names.first(), pipeline = true, settings = planning, projections = projections, database = defaultDatabase)
+        return QueryAnalysis(select, parts, AdviceRules.of(root, select, onTable, plan, names, null, source.queryLogWindowDays), plan)
     }
 
     /**
