@@ -57,6 +57,9 @@ executes it on the server, when you ask for it: as the source's user, with `read
 seconds. Only a single `SELECT` is accepted. The advice comes from fixed rules, not from a language model,
 so it says nothing about a query it does not recognise.
 
+A coding agent can use the same list, parts and advice over MCP, and hand in a query from your code that
+is not in the log yet; see [Agents (MCP)](mcp.md).
+
 ## Indexes and projections
 
 The "Indexes & projections" tab of a table measures what is there instead of guessing.

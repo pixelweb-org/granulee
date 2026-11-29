@@ -152,9 +152,9 @@ internal object AdviceRules {
 
     /**
      * What the plan on the production table says. `names` are the names queries reach the table by,
-     * `runs` how often the shape ran in the `days` of the log window.
+     * `runs` how often the shape ran in the `days` of the log window; null for a query the log does not know.
      */
-    fun fromPlan(root: SelectScope?, plan: QueryExplain, names: List<String>, runs: Long, days: Int): List<Advice> {
+    fun fromPlan(root: SelectScope?, plan: QueryExplain, names: List<String>, runs: Long?, days: Int): List<Advice> {
         val total = plan.granulesTotal ?: return emptyList()
         val read = plan.granulesRead ?: return emptyList()
         if (plan.error != null || total < MIN_GRANULES) return emptyList()
@@ -173,7 +173,8 @@ internal object AdviceRules {
                 } else {
                     Advice(
                         "no-filter", 2, "Every run reads the whole table",
-                        "There is no filter on the table, so all ${Fmt.count(total)} granules are read each time, and the query ran ${Fmt.count(runs)} times in the last $days days. " +
+                        "There is no filter on the table, so all ${Fmt.count(total)} granules are read each time" +
+                            (if (runs == null) ". " else ", and the query ran ${Fmt.count(runs)} times in the last $days days. ") +
                             "If the answer changes slowly, a projection or a materialized view that keeps the aggregate can answer it from a few rows.",
                         part, null, false,
                     )

@@ -13,6 +13,7 @@ import { RecommendationsPage } from './pages/RecommendationsPage';
 import { TrialsPage } from './pages/TrialsPage';
 import { TrialSetupPage } from './pages/TrialSetupPage';
 import { TrialPage } from './pages/TrialPage';
+import { McpAccessPage } from './pages/McpAccessPage';
 import { SourcesPage } from './pages/SourcesPage';
 import { UsersPage } from './pages/UsersPage';
 import { SignInPage, OwnPasswordPage } from './pages/SignInPage';
@@ -54,6 +55,7 @@ function Pages({ admin }: { admin: boolean }) {
         <Route path="trials/new" element={<TrialSetupPage />} />
         <Route path="trials/:id/:tab?" element={<TrialPage />} />
         <Route path="sources" element={<SourcesPage />} />
+        <Route path="mcp-access" element={<McpAccessPage />} />
         {admin ? <Route path="users" element={<UsersPage />} /> : null}
         <Route
           path="*"

@@ -1,5 +1,6 @@
 package io.granulee.optimizer
 
+import io.granulee.explain.QueryExplain
 import io.granulee.sql.QueryPart
 
 /** One logged query shape, taken apart: what the Query optimizer tab lists and opens. */
@@ -30,6 +31,14 @@ data class TableQueries(
     val totalMs: Long, // the time all of them took together
     val user: String, // the ClickHouse user parts are run as
     val queries: List<OptimizerQuery>,
+)
+
+/** A query that was handed in instead of read from the log, taken apart the same way. */
+data class QueryAnalysis(
+    val sql: String,
+    val parts: List<QueryPart>,
+    val advice: List<Advice>,
+    val plan: QueryExplain, // carries the error when ClickHouse cannot plan the query, such as a syntax error
 )
 
 data class PartRequest(val sql: String = "", val database: String? = null)

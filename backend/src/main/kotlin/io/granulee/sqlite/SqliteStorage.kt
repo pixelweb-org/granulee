@@ -1,5 +1,8 @@
 package io.granulee.sqlite
 
+import io.granulee.mcp.McpSettings
+import io.granulee.mcp.McpStorage
+import io.granulee.mcp.McpToken
 import io.granulee.recommendation.Dismissed
 import io.granulee.recommendation.DismissedStorage
 import io.granulee.scan.HistoryPoint
@@ -175,4 +178,35 @@ class SqliteTrialStorage(private val db: SqliteDatabase) : TrialStorage {
     override fun remove(id: String) {
         db.jdbc.sql("DELETE FROM trials WHERE id = ?").param(id).update()
     }
+}
+
+@Component
+class SqliteMcpStorage(private val db: SqliteDatabase) : McpStorage {
+    private fun token(rs: ResultSet) =
+        McpToken(rs.getString("id"), rs.getString("user_id"), rs.getString("name"), rs.getString("token_hash"), rs.getString("created_at"), rs.getString("last_used_at"))
+
+    override fun settings(userId: String): McpSettings? = db.jdbc.sql("SELECT * FROM mcp_settings WHERE user_id = ?").param(userId)
+        .query { rs, _ -> McpSettings(rs.getString("user_id"), rs.getBoolean("enabled"), rs.getBoolean("allow_queries")) }.list().firstOrNull()
+
+    override fun saveSettings(settings: McpSettings) {
+        db.jdbc.sql(
+            "INSERT INTO mcp_settings (user_id, enabled, allow_queries) VALUES (?, ?, ?) " +
+                "ON CONFLICT (user_id) DO UPDATE SET enabled = excluded.enabled, allow_queries = excluded.allow_queries",
+        ).params(settings.userId, settings.enabled, settings.allowQueries).update()
+    }
+
+    override fun tokens(userId: String): List<McpToken> = db.jdbc.sql("SELECT * FROM mcp_tokens WHERE user_id = ? ORDER BY rowid").param(userId).query { rs, _ -> token(rs) }.list()
+
+    override fun findToken(tokenHash: String): McpToken? = db.jdbc.sql("SELECT * FROM mcp_tokens WHERE token_hash = ?").param(tokenHash).query { rs, _ -> token(rs) }.list().firstOrNull()
+
+    override fun addToken(token: McpToken) {
+        db.jdbc.sql("INSERT INTO mcp_tokens (id, user_id, name, token_hash, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?)")
+            .params(listOf(token.id, token.userId, token.name, token.tokenHash, token.createdAt, token.lastUsedAt)).update()
+    }
+
+    override fun touchToken(id: String, lastUsedAt: String) {
+        db.jdbc.sql("UPDATE mcp_tokens SET last_used_at = ? WHERE id = ?").params(lastUsedAt, id).update()
+    }
+
+    override fun removeToken(userId: String, id: String): Boolean = db.jdbc.sql("DELETE FROM mcp_tokens WHERE user_id = ? AND id = ?").params(userId, id).update() > 0
 }

@@ -108,6 +108,30 @@ class QueryOptimizerService(private val sources: SourceService) {
     }
 
     /**
+     * A query the log does not know, such as one in an application's code before it ever ran: its parts, the advice
+     * and the plan. Naming the table it mainly reads adds what the plan says about that table. Nothing is executed.
+     */
+    fun analyze(sourceId: String, sql: String, defaultDatabase: String?, database: String?, table: String?): QueryAnalysis {
+        val source = sources.find(sourceId)
+        val ch = sources.connection(source)
+        val select = select(sql)
+        val root = QueryParts.scope(select)
+        val planning = Explain.planned(ch) + mapOf("max_execution_time" to "30")
+        val textAdvice = root?.let { AdviceRules.fromText(it) }.orEmpty()
+        val parts = root?.let { QueryParts.of(it) } ?: QueryParts.of(select)
+        if (database.isNullOrBlank() || table.isNullOrBlank()) {
+            val plan = Explain.of(ch, select, null, pipeline = true, settings = planning, database = defaultDatabase)
+            return QueryAnalysis(select, parts, textAdvice.sortedByDescending { it.severity }, plan)
+        }
+        val via = SystemTables.bufferTables(ch)["$database.$table"].orEmpty()
+        val names = listOf("$database.$table") + via
+        val projections = runCatching { Projections.of(ch, database, table, source.queryLogWindowDays).map { it.name }.toSet() }.getOrDefault(emptySet())
+        val plan = Explain.of(ch, rewriteBuffers(select, via, Sql.table(database, table)), names.first(), pipeline = true, settings = planning, projections = projections, database = defaultDatabase)
+        val advice = textAdvice + AdviceRules.fromPlan(root, plan, names, null, source.queryLogWindowDays)
+        return QueryAnalysis(select, parts, advice.sortedByDescending { it.severity }, plan)
+    }
+
+    /**
      * Runs a query and its rewrite in turns, so that whatever else the server does meanwhile hits both alike; the
      * first run of each only warms up. Then asks both for a checksum of their rows.
      */

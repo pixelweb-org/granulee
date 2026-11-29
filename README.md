@@ -29,6 +29,9 @@ single statement touches the production table.
 - **Runs trials** on a sample: size per column, column scans, insert throughput, replayed queries with
   their plans, and on request every sensible codec per column. A timing only counts as better or worse
   outside the server's own run-to-run noise.
+- **Works with coding agents**: an MCP server lets an agent such as Claude Code read the recommendations,
+  trials and the query optimizer of your own data sources, check a query from your code against the plan
+  ClickHouse makes for it, and compare a rewrite with the original. Off until a user switches it on.
 - **Applies** a candidate when you confirm it: `ALTER TABLE` statements are shown and run from the page,
   a rebuild script for key changes is only shown.
 
@@ -101,6 +104,7 @@ feature and what each one is used for.
 - [ClickHouse access](docs/clickhouse-access.md): grants per feature, the query log, what is read and written.
 - [What Granulee does, in detail](docs/features.md): scans, recommendations, indexes, codecs.
 - [Trials](docs/trials.md): how a trial runs, how to read its result, applying a candidate.
+- [Agents (MCP)](docs/mcp.md): connecting a coding agent, its tools, what it cannot do.
 - [Development](docs/development.md): layout, build, tests, releases.
 
 ## Compatibility and limits

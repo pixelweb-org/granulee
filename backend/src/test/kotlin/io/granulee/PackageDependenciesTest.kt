@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
  * The README's table of packages is in the same order.
  */
 class PackageDependenciesTest {
-    private val order = listOf("sql", "clickhouse", "state", "user", "facts", "explain", "recommendation", "scan", "source", "trial", "usage", "index", "optimizer", "explorer", "sqlite", "web")
+    private val order = listOf("sql", "clickhouse", "state", "user", "facts", "explain", "recommendation", "scan", "source", "trial", "usage", "index", "optimizer", "explorer", "mcp", "sqlite", "web")
 
     // What a package may hold without knowing Spring or a server: it is tested with plain objects.
     private val plain = setOf("sql", "facts")

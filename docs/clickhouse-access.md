@@ -39,6 +39,9 @@ and "Run both and compare" **execute** a logged query, one of its subqueries or 
 "Show the first 100 rows" returns rows to the page. Every such statement is a single `SELECT`, sent with
 `readonly = 1` and `max_execution_time = 10`. A query that joins other tables needs `SELECT` on those too.
 
+An agent connected over [MCP](mcp.md) uses the same grants through the same statements: it plans queries with
+`EXPLAIN`, and executes a `SELECT` (never returning rows) only for a user who allowed agents to run queries.
+
 Without this grant Granulee falls back to reading the columns off the query text after `WHERE`.
 
 ### Trials
