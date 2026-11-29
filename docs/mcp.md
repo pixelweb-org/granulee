@@ -42,6 +42,9 @@ Other agents take an MCP server entry of this shape; the file and the exact keys
 }
 ```
 
+The Claude desktop app's `claude_desktop_config.json` is not such a file: it only takes servers the app
+starts with a command and skips an entry that has a `url`.
+
 The dialog that shows a new token has both filled in. A configuration file with a token in it is a secret:
 keep it out of the repository.
 
