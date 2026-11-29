@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.23.0](https://github.com/pixelweb-org/granulee/compare/v0.22.0...v0.23.0) (2026-11-29)
+
+
+### Features
+
+* MCP server for coding agents, and what its first use showed about the query optimizer ([fec61a6](https://github.com/pixelweb-org/granulee/commit/fec61a647fdb1f5420ecd2cadb3a4aec2567433c))
+* MCP server that lets a coding agent read recommendations, trials and the query optimizer ([34b16da](https://github.com/pixelweb-org/granulee/commit/34b16daa9ab074f55caf483b443258525e65c5df))
+
+
+### Bug Fixes
+
+* name generic exclusion search only where the query still reads a real share of the table ([9b5e879](https://github.com/pixelweb-org/granulee/commit/9b5e87942d834a5960bee11c5261020e5ee37152))
+* say when a query only looks cheap because it was planned behind its Buffer table ([0f9b106](https://github.com/pixelweb-org/granulee/commit/0f9b106f21f2a2ed1377078a03662a455e8ae6b3))
+
+
+### Documentation
+
+* say that the Claude desktop app's config file does not take a server by URL ([c1012d4](https://github.com/pixelweb-org/granulee/commit/c1012d4c2cea51f84a190886b8cbcfba01135e4e))
+
 ## [0.22.0](https://github.com/pixelweb-org/granulee/compare/v0.21.0...v0.22.0) (2026-11-28)
 
 
