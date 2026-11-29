@@ -30,7 +30,7 @@ make dev
 ```
 
 That starts the backend on http://localhost:8080 and the frontend dev server on http://localhost:5173,
-which proxies `/api` to the backend. Ctrl+C stops both.
+which proxies `/api` and `/mcp` to the backend. Ctrl+C stops both.
 
 `make` lists the other targets:
 
@@ -70,6 +70,7 @@ the ones above it in this table, so there are no cycles; `PackageDependenciesTes
 | `index` | What skip indexes, projections and keys do for the logged queries, and `EXPLAIN WHATIF` estimates. |
 | `optimizer` | The costliest logged queries of a table taken apart, the advice rules, and running a part or a rewrite read-only. |
 | `explorer` | Overview, databases, the table page and its recommendations. |
+| `mcp` | The MCP server for coding agents: the endpoint `/mcp` and its tools, which call the services above as the token's user; each user's MCP switch and tokens (`/api/mcp`), and the security rules of `/mcp`. |
 | `sqlite` | The storage: `granulee.db`, its schema, and the implementation of every feature's `…Storage` interface. |
 | `web` | Error answers, `/api/health`, serving the frontend. |
 
@@ -90,12 +91,19 @@ A data source belongs to the user who added it, a trial to the user who started 
 - `ApiSecurityTest` walks every registered route twice: without a session each must answer 401, and with
   another user's ids each must answer 404. A new route is covered when it names its source or trial as
   `{id}`; one that does not has to be sorted into that test's lists, or the test fails.
+- `/mcp` is not under `/api` and has a filter chain of its own (`McpSecurityConfiguration`): a bearer
+  token instead of the session cookie, and no CSRF token, because no cookie signs in there. A tool does
+  nothing but call a service as the token's user, so the lookups above hold for agents as they are.
+  `ApiSecurityTest` checks that a token opens nothing under `/api`, that a session opens nothing under
+  `/mcp`, and calls every tool with another user's ids; a new tool is covered by that loop.
+  `McpClientTest` talks to the endpoint with the SDK's client over a real port. A tool that changes
+  something on a server, or returns table rows, would be a decision to take with the maintainers first.
 
 ### Storage
 
 A feature does not know where its state is kept. It declares an interface next to what it stores
 (`SourceStorage`, `SnapshotStorage`, `HistoryStorage`, `DismissedStorage`, `TrialStorage`, `UserStorage`,
-`SessionStorage`), and the `sqlite` package implements them all; `PackageDependenciesTest` checks that no
+`SessionStorage`, `McpStorage`), and the `sqlite` package implements them all; `PackageDependenciesTest` checks that no
 other package imports SQLite or JDBC. Another database is another package like `sqlite`, with the beans of
 one of the two switched off. In `sqlite`, what is looked up by is a column and the rest of a source, a
 scan or a trial is one JSON document in the shape of its class. A schema change is a new entry in

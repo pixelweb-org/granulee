@@ -158,6 +158,16 @@ How the sign-in is protected:
 - After five failed sign-ins in a row a user name has to wait a minute, and longer after each further
   failure, up to fifteen minutes; an address after twenty. Nothing is locked for good.
 
+Agents over MCP:
+
+- `/mcp` is a second way in, for coding agents, and closed until a user switches **MCP access** on for
+  themselves and creates a token. A token is stored as a hash, opens `/mcp` only (never `/api`), reaches
+  that user's data sources and trials only, and stops working when it is revoked, when MCP access is
+  switched off, and while the account is deactivated or has a one-time password.
+- An agent reads what the pages show and plans queries with `EXPLAIN`. It cannot start or apply a trial,
+  change a data source or see rows. It runs a read-only `SELECT` to time it only if the user ticked that
+  separately. [Agents (MCP)](mcp.md) has the tools and the details.
+
 What it does not do, so:
 
 - Granulee speaks plain HTTP. Put a reverse proxy with TLS in front of it before anyone reaches it over a
@@ -168,7 +178,8 @@ What it does not do, so:
 - Whoever can read the data directory has the encrypted ClickHouse passwords and, unless
   `GRANULEE_SECRET_KEY` is set elsewhere, the key to them. That key is one for the installation, not one
   per user.
-- There are no API tokens: a script signs in like a browser does (`dev/add-source.sh` shows how).
+- There are no API tokens for `/api`: a script signs in like a browser does (`dev/add-source.sh` shows
+  how). The one kind of token is for the MCP endpoint, below.
 - Give the ClickHouse user only what you want Granulee to be able to do. With a user that can only read
   the system tables, Granulee can scan and recommend and nothing else. See
   [ClickHouse access](clickhouse-access.md).

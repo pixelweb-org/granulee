@@ -46,7 +46,8 @@ the most time in the query-log window, costliest first, and takes the picked one
 - **Advice.** Granulee checks the query's text and its plan for patterns it is sure of: groups that are
   built only to be counted (`uniqExact` instead), an `ORDER BY` in a subquery whose order the outer query
   throws away, a join against a subquery that reads its whole table, `SELECT *`, a filter that narrows
-  nothing, a filter that misses the first sorting-key column. Where the rule can write the query better it
+  nothing, a filter that misses the first sorting-key column, a query through a Buffer table that the table
+  behind it would answer from a projection or from its row counts. Where the rule can write the query better it
   shows the rewrite.
 - **Run both and compare** runs the original and the rewrite in turns, three counted runs each, and
   compares a checksum of their results. As in a trial, a rewrite is "clearly faster" only when none of its
@@ -56,6 +57,9 @@ Listing the queries plans each one with `EXPLAIN` and executes nothing. Running 
 executes it on the server, when you ask for it: as the source's user, with `readonly = 1` and at most ten
 seconds. Only a single `SELECT` is accepted. The advice comes from fixed rules, not from a language model,
 so it says nothing about a query it does not recognise.
+
+A coding agent can use the same list, parts and advice over MCP, and hand in a query from your code that
+is not in the log yet; see [Agents (MCP)](mcp.md).
 
 ## Indexes and projections
 

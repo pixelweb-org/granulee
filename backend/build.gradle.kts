@@ -37,6 +37,8 @@ dependencies {
     // Granulee's own state: one SQLite file in the data directory.
     implementation("org.springframework:spring-jdbc")
     implementation("org.xerial:sqlite-jdbc:3.54.1.0")
+    // The MCP endpoint for coding agents: the protocol's own Java SDK, served from a servlet.
+    implementation("io.modelcontextprotocol.sdk:mcp:2.2.0")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")

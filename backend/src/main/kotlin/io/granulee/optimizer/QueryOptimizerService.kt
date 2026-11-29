@@ -67,8 +67,9 @@ class QueryOptimizerService(private val sources: SourceService) {
         val sql = cleanQuery(shape.example)
         val root = QueryParts.scope(sql)
         // A query on a Buffer table in front is planned against the table behind it.
-        val plan = Explain.of(ch, rewriteBuffers(sql, via, target), names.first(), pipeline = false, settings = planning, projections = projections, database = shape.database)
-        val advice = (root?.let { AdviceRules.fromText(it) }.orEmpty() + AdviceRules.fromPlan(root, plan, names, u.count, days)).sortedByDescending { it.severity }
+        val onTable = rewriteBuffers(sql, via, target)
+        val plan = Explain.of(ch, onTable, names.first(), pipeline = false, settings = planning, projections = projections, database = shape.database)
+        val advice = AdviceRules.of(root, sql, onTable, plan, names, u.count, days)
         return OptimizerQuery(
             label, u.hash, u.query, sql, shape.database, u.count, u.medianMs, u.p95Ms, u.totalMs, u.avgReadRows, u.avgResultRows,
             QueryParts.literals(sql), root?.let { QueryParts.of(it) } ?: QueryParts.of(sql), advice, plan.granulesRead, plan.granulesTotal,
@@ -105,6 +106,30 @@ class QueryOptimizerService(private val sources: SourceService) {
         val via = SystemTables.bufferTables(ch)["$database.$table"].orEmpty()
         val planning = Explain.planned(ch) + mapOf("max_execution_time" to "30")
         return Explain.of(ch, rewriteBuffers(select, via, Sql.table(database, table)), null, pipeline = true, settings = planning, database = defaultDatabase)
+    }
+
+    /**
+     * A query the log does not know, such as one in an application's code before it ever ran: its parts, the advice
+     * and the plan. Naming the table it mainly reads adds what the plan says about that table. Nothing is executed.
+     */
+    fun analyze(sourceId: String, sql: String, defaultDatabase: String?, database: String?, table: String?): QueryAnalysis {
+        val source = sources.find(sourceId)
+        val ch = sources.connection(source)
+        val select = select(sql)
+        val root = QueryParts.scope(select)
+        val planning = Explain.planned(ch) + mapOf("max_execution_time" to "30")
+        val textAdvice = root?.let { AdviceRules.fromText(it) }.orEmpty()
+        val parts = root?.let { QueryParts.of(it) } ?: QueryParts.of(select)
+        if (database.isNullOrBlank() || table.isNullOrBlank()) {
+            val plan = Explain.of(ch, select, null, pipeline = true, settings = planning, database = defaultDatabase)
+            return QueryAnalysis(select, parts, textAdvice.sortedByDescending { it.severity }, plan)
+        }
+        val via = SystemTables.bufferTables(ch)["$database.$table"].orEmpty()
+        val names = listOf("$database.$table") + via
+        val projections = runCatching { Projections.of(ch, database, table, source.queryLogWindowDays).map { it.name }.toSet() }.getOrDefault(emptySet())
+        val onTable = rewriteBuffers(select, via, Sql.table(database, table))
+        val plan = Explain.of(ch, onTable, names.first(), pipeline = true, settings = planning, projections = projections, database = defaultDatabase)
+        return QueryAnalysis(select, parts, AdviceRules.of(root, select, onTable, plan, names, null, source.queryLogWindowDays), plan)
     }
 
     /**

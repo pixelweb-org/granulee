@@ -22,6 +22,26 @@ export interface User extends Me {
   lastLoginAt: string | null;
 }
 
+/** An access token of an agent, as it is listed: the token itself is only in the answer that made it. */
+export interface McpToken {
+  id: string;
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+/** One's own MCP access: whether agents may connect, whether they may run queries, and their tokens. */
+export interface McpAccess {
+  enabled: boolean;
+  allowQueries: boolean;
+  tokens: McpToken[];
+}
+
+export interface CreatedMcpToken {
+  token: string;
+  info: McpToken;
+}
+
 export type Health = 'healthy' | 'unreachable' | 'unknown';
 export type Protocol = 'https' | 'http';
 export type Schedule = 'every6h' | 'daily' | 'weekly' | 'manual';

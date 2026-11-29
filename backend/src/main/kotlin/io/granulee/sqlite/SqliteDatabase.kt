@@ -35,7 +35,7 @@ class SqliteDatabase(dataDir: DataDir) {
 
     init {
         migrate()
-        // Password hashes and encrypted ClickHouse passwords live here: for the owner's eyes only.
+        // Password hashes, token hashes and encrypted ClickHouse passwords live here: for the owner's eyes only.
         runCatching { Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------")) }
     }
 
@@ -107,6 +107,22 @@ class SqliteDatabase(dataDir: DataDir) {
                 created_at TEXT NOT NULL,
                 body TEXT NOT NULL
             )
+            """,
+            """
+            CREATE TABLE mcp_settings (
+                user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                enabled INTEGER NOT NULL,
+                allow_queries INTEGER NOT NULL
+            );
+            CREATE TABLE mcp_tokens (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                token_hash TEXT NOT NULL UNIQUE,
+                created_at TEXT NOT NULL,
+                last_used_at TEXT
+            );
+            CREATE INDEX mcp_tokens_user ON mcp_tokens(user_id)
             """,
         )
     }

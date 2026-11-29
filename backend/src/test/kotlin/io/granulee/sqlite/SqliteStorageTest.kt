@@ -1,5 +1,7 @@
 package io.granulee.sqlite
 
+import io.granulee.mcp.McpSettings
+import io.granulee.mcp.McpToken
 import io.granulee.recommendation.Dismissed
 import io.granulee.scan.HistoryPoint
 import io.granulee.scan.QueryLogStatus
@@ -175,5 +177,28 @@ class SqliteStorageTest {
         runCatching { Files.getPosixFilePermissions(db.file) }.getOrNull()?.let { assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(it)) }
         db.jdbc.sql("PRAGMA user_version = 99").update()
         assertTrue("newer Granulee" in assertFailsWith<IllegalStateException> { database() }.message.orEmpty())
+    }
+
+    @Test
+    fun `MCP settings and tokens are kept per user, a token is found by its hash and removed only by its owner`() {
+        val db = database().seeded()
+        SqliteMcpStorage(db).apply {
+            assertNull(settings("u1"))
+            saveSettings(McpSettings("u1", enabled = true, allowQueries = false))
+            saveSettings(McpSettings("u1", enabled = true, allowQueries = true))
+            addToken(McpToken("t1", "u1", "laptop", "hash-1", "2026-11-29T10:00:00Z"))
+            addToken(McpToken("t2", "u2", "ci", "hash-2", "2026-11-29T10:00:00Z"))
+            touchToken("t1", "2026-11-29T11:00:00Z")
+            assertFailsWith<Exception> { addToken(McpToken("t3", "u1", "copy", "hash-1", "2026-11-29T10:00:00Z")) }
+        }
+        val mcp = SqliteMcpStorage(database())
+        assertEquals(McpSettings("u1", enabled = true, allowQueries = true), mcp.settings("u1"))
+        assertNull(mcp.settings("u2"))
+        assertEquals(listOf(McpToken("t1", "u1", "laptop", "hash-1", "2026-11-29T10:00:00Z", "2026-11-29T11:00:00Z")), mcp.tokens("u1"))
+        assertEquals("t2", mcp.findToken("hash-2")?.id)
+        assertNull(mcp.findToken("hash-3"))
+        assertEquals(false, mcp.removeToken("u2", "t1"))
+        assertEquals(true, mcp.removeToken("u1", "t1"))
+        assertNull(mcp.findToken("hash-1"))
     }
 }

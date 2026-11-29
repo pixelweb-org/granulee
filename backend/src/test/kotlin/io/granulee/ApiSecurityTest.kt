@@ -118,6 +118,8 @@ class ApiSecurityTest {
             return response
         }
 
+        fun sessionToken() = session
+
         fun get(path: String) = call(HttpMethod.GET, path)
 
         fun post(path: String, body: String = "{}") = call(HttpMethod.POST, path, body)
@@ -130,6 +132,12 @@ class ApiSecurityTest {
             assertEquals(200, post("/api/auth/password", """{"current":"$oneTime","password":"$own"}""").status)
             return this
         }
+    }
+
+    /** A user of their own, for a test that changes what its account may do. */
+    private fun newUser(name: String): Browser {
+        assertEquals(200, admin.post("/api/users", """{"username":"$name","password":"one-time for $name"}""").status)
+        return Browser().firstSignIn(name, "one-time for $name", "$name's own password")
     }
 
     private fun MockHttpServletResponse.id(): String = Regex("\"id\":\"([^\"]+)\"").find(contentAsString)!!.groupValues[1]
@@ -187,6 +195,8 @@ class ApiSecurityTest {
     private val withoutIds = setOf(
         "GET /api/health", "POST /api/auth/login", "POST /api/auth/logout", "GET /api/auth/me", "POST /api/auth/password",
         "GET /api/sources", "POST /api/sources", "POST /api/scan",
+        // One's own MCP access. Revoking names a token: somebody else's is as absent as a source would be.
+        "GET /api/mcp", "PUT /api/mcp", "POST /api/mcp/tokens",
     )
 
     private fun namesAnId(route: Route) = "{id}" in route.pattern || route.toString() in setOf(
@@ -362,5 +372,177 @@ class ApiSecurityTest {
         assertEquals("60", refused.getHeader("Retry-After"))
         // Another name is not held up by it.
         assertEquals(200, Browser().signIn("alice", ALICE_PASSWORD).status)
+    }
+
+    // ---- MCP ----
+
+    /** A coding agent: it sends its token with every call and keeps no cookie. Each one calls from an address of its own. */
+    inner class Agent(private val token: String?, private val address: String = "192.0.2.1") {
+        fun rpc(method: String, params: String = "{}"): MockHttpServletResponse {
+            var builder = request(HttpMethod.POST, "/mcp").accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM).contentType(MediaType.APPLICATION_JSON)
+                .content("""{"jsonrpc":"2.0","id":1,"method":"$method","params":$params}""").with { it.apply { remoteAddr = address } }
+            token?.let { builder = builder.header("Authorization", "Bearer $it") }
+            return mvc.perform(builder).andReturn().response
+        }
+
+        fun tool(name: String, arguments: String = "{}"): String = rpc("tools/call", """{"name":"$name","arguments":$arguments}""").also { assertEquals(200, it.status, it.contentAsString) }.contentAsString
+
+        fun reaches() = rpc("tools/list").status
+    }
+
+    private fun Browser.mcp(enabled: Boolean? = null, allowQueries: Boolean? = null) =
+        assertEquals(200, call(HttpMethod.PUT, "/api/mcp", """{"enabled":$enabled,"allowQueries":$allowQueries}""").status)
+
+    private fun Browser.newToken(name: String = "test agent"): String =
+        post("/api/mcp/tokens", """{"name":"$name"}""").also { assertEquals(200, it.status, it.contentAsString) }.let { Regex("\"token\":\"([^\"]+)\"").find(it.contentAsString)!!.groupValues[1] }
+
+    private fun Browser.agent(): Agent {
+        mcp(enabled = true)
+        return Agent(newToken())
+    }
+
+    private fun toolNames(agent: Agent) = Regex("\"name\":\"([a-z_]+)\"").findAll(agent.rpc("tools/list").contentAsString).map { it.groupValues[1] }.toList()
+
+    @Test
+    fun `the MCP endpoint opens for a token of an account that has MCP switched on, and for nothing else`() {
+        val erin = newUser("erin")
+        assertEquals(401, Agent(null).reaches())
+        assertEquals(401, Agent("grn_made-up").reaches())
+        // A browser's session is not a way in, with or without the CSRF token, and no route below /mcp is open either.
+        val cookie = Cookie(SessionCookie.NAME, Browser().also { it.signIn("erin", "erin's own password") }.sessionToken()!!)
+        assertEquals(401, mvc.perform(request(HttpMethod.POST, "/mcp").cookie(cookie).contentType(MediaType.APPLICATION_JSON).content("{}")).andReturn().response.status)
+        assertEquals(401, mvc.perform(request(HttpMethod.GET, "/mcp/anything")).andReturn().response.status)
+
+        // A token can be made before MCP is switched on, and opens nothing until then.
+        val token = erin.newToken()
+        val agent = Agent(token)
+        assertEquals("""{"enabled":false,"allowQueries":false""", erin.get("/api/mcp").contentAsString.take(37))
+        val refused = agent.rpc("tools/list")
+        assertEquals(401 to "Bearer", refused.status to refused.getHeader("WWW-Authenticate"))
+        erin.mcp(enabled = true)
+        assertEquals(200, agent.reaches())
+        val hello = agent.rpc("initialize", """{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}""").contentAsString
+        assertTrue("\"name\":\"granulee\"" in hello && "\"tools\"" in hello, hello)
+
+        // The token is for the MCP endpoint alone: it is no session and no API key.
+        assertEquals(401, mvc.perform(request(HttpMethod.GET, "/api/sources").header("Authorization", "Bearer $token")).andReturn().response.status)
+        assertEquals(401, mvc.perform(request(HttpMethod.GET, "/api/sources").cookie(Cookie(SessionCookie.NAME, token))).andReturn().response.status)
+
+        erin.mcp(enabled = false)
+        assertEquals(401, agent.reaches())
+    }
+
+    @Test
+    fun `a token is shown once, stored as a hash, and ends when it is revoked or its account may not sign in`() {
+        val frank = newUser("fred")
+        frank.mcp(enabled = true)
+        val token = frank.newToken("laptop")
+        val other = Agent(frank.newToken("ci runner"))
+        assertTrue(token.startsWith("grn_") && token.length > 40, "a token of ${token.length} characters")
+        val listed = frank.get("/api/mcp").contentAsString
+        assertTrue("laptop" in listed && "ci runner" in listed && token !in listed && "tokenHash" !in listed, listed)
+        Files.list(database.file.parent).use { files ->
+            files.filter { Files.isRegularFile(it) }.forEach { file -> assertFalse(token in String(Files.readAllBytes(file), Charsets.ISO_8859_1), "$file holds a token") }
+        }
+        assertEquals(400, frank.post("/api/mcp/tokens", """{"name":"  "}""").status)
+        val agent = Agent(token)
+        assertEquals(200, agent.reaches())
+        assertTrue("\"lastUsedAt\":\"20" in frank.get("/api/mcp").contentAsString)
+
+        // Nobody revokes another user's token; revoking one's own ends that one and leaves the other.
+        val id = Regex("\"id\":\"([^\"]+)\",\"name\":\"laptop\"").find(listed)!!.groupValues[1]
+        assertEquals(404, bob.call(HttpMethod.DELETE, "/api/mcp/tokens/$id").status)
+        assertEquals(200, agent.reaches())
+        assertEquals(204, frank.call(HttpMethod.DELETE, "/api/mcp/tokens/$id").status)
+        assertEquals(401, agent.reaches())
+        assertEquals(200, other.reaches())
+
+        // A deactivated account's tokens stop at once and work again when it is let back in.
+        val frankId = frank.get("/api/auth/me").id()
+        assertEquals(200, admin.post("/api/users/$frankId/deactivate").status)
+        assertEquals(401, other.reaches())
+        assertEquals(200, admin.post("/api/users/$frankId/activate").status)
+        assertEquals(200, other.reaches())
+        // And an account whose password an admin has reset reaches nothing until its user has chosen a new one.
+        assertEquals(200, admin.post("/api/users/$frankId/password", """{"password":"another one-time"}""").status)
+        assertEquals(401, other.reaches())
+    }
+
+    @Test
+    fun `over MCP a user reaches their own sources and trials, and somebody else's are not there`() {
+        val alices = alice.agent()
+        val bobs = bob.agent()
+        bob.mcp(allowQueries = true)
+        val tools = toolNames(bobs)
+        // On purpose nothing here starts a trial, applies one, changes a source or returns rows of a table.
+        assertEquals(
+            listOf(
+                "list_sources", "list_tables", "get_table", "get_recommendations", "get_table_usage", "get_index_usage", "list_costly_queries", "get_query",
+                "analyze_query", "run_query", "compare_queries", "list_trials", "get_trial", "get_trial_plan",
+            ),
+            tools,
+        )
+        val before = clickHouse.sent.size
+        val arguments = """{"source":"$aliceSource","database":"analytics","table":"events","trial":"$aliceTrial","query":"Q1","sql":"SELECT 1","original":"SELECT 1","rewrite":"SELECT 2"}"""
+        for (tool in tools) {
+            val answer = bobs.tool(tool, arguments)
+            if (tool == "list_sources") {
+                assertTrue("\"text\":\"[]\"" in answer, answer)
+            } else {
+                assertTrue("\"isError\":true" in answer && "does not exist" in answer, "bob: $tool answered $answer")
+            }
+            assertFalse("prod" in answer || "clickhouse.test" in answer, answer)
+        }
+        assertTrue("\"text\":\"[]\"" in bobs.tool("list_trials"))
+        // Nothing was sent to Alice's server on Bob's behalf.
+        assertEquals(before, clickHouse.sent.size)
+
+        // The same calls reach Alice's own things, so the refusals above are about whose they are.
+        val sources = alices.tool("list_sources")
+        assertTrue(aliceSource in sources && "prod" in sources && "ch-secret" !in sources && "password" !in sources.lowercase(), sources)
+        assertTrue("Alice's trial" in alices.tool("list_trials"))
+        val trial = alices.tool("get_trial", """{"trial":"$aliceTrial"}""")
+        assertTrue("\"isError\":false" in trial && "events_trial_a11c_cand" in trial && "ownerId" !in trial, trial)
+        // An id nobody has reads the same as somebody else's.
+        assertEquals(bobs.tool("get_trial", """{"trial":"$aliceTrial"}""").replace(aliceTrial, "ffff"), bobs.tool("get_trial", """{"trial":"ffff"}"""))
+    }
+
+    @Test
+    fun `an agent plans a query without running it, and runs one only when its user allows that`() {
+        val gina = newUser("gina")
+        val source = gina.post("/api/sources", """{"name":"ginas","protocol":"http","host":"gina.test","port":8123,"username":"granulee"}""").id()
+        val agent = gina.agent()
+
+        val before = clickHouse.sent.size
+        val analysis = agent.tool("analyze_query", """{"source":"$source","sql":"SELECT * FROM analytics.events WHERE user_id = 7"}""")
+        assertTrue("\"isError\":false" in analysis && "advice" in analysis && "plan" in analysis, analysis)
+        val sent = clickHouse.sent.drop(before)
+        assertTrue(sent.any { it.sql.startsWith("EXPLAIN") } && sent.none { it.executed }, sent.joinToString("\n") { it.sql })
+        assertTrue("Only a SELECT" in agent.tool("analyze_query", """{"source":"$source","sql":"DROP TABLE analytics.events"}"""))
+        agent.tool("analyze_query", """{"source":"$source"}""").let { assertTrue("\"isError\":true" in it && "sql" in it, it) }
+
+        for (tool in listOf("run_query" to """{"source":"$source","sql":"SELECT 1"}""", "compare_queries" to """{"source":"$source","original":"SELECT 1","rewrite":"SELECT 2"}""")) {
+            val refused = agent.tool(tool.first, tool.second)
+            assertTrue("\"isError\":true" in refused && "switched off" in refused, refused)
+        }
+        assertTrue(clickHouse.sent.drop(before).none { it.executed })
+
+        gina.mcp(allowQueries = true)
+        val run = agent.tool("run_query", """{"source":"$source","sql":"SELECT count() FROM analytics.events"}""")
+        assertTrue("\"isError\":false" in run && "readRows" in run, run)
+        val executed = clickHouse.sent.last { it.executed }
+        assertEquals("SELECT count() FROM analytics.events" to "1", executed.sql to executed.settings["readonly"])
+        assertTrue("Only a SELECT" in agent.tool("run_query", """{"source":"$source","sql":"INSERT INTO t VALUES (1)"}"""))
+        assertEquals(204, gina.call(HttpMethod.DELETE, "/api/sources/$source").status)
+    }
+
+    @Test
+    fun `guessing tokens is slowed down per address`() {
+        val guesser = Agent("grn_guess", address = "192.0.2.99")
+        repeat(20) { assertEquals(401, guesser.reaches()) }
+        val refused = guesser.rpc("tools/list")
+        assertEquals(429 to "60", refused.status to refused.getHeader("Retry-After"))
+        // An agent calling from elsewhere is not held up by it.
+        assertEquals(401, Agent("grn_guess", address = "192.0.2.98").reaches())
     }
 }

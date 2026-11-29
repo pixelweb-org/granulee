@@ -80,12 +80,51 @@ class AdviceTest {
     }
 
     @Test
-    fun `generic exclusion search that leaves most of the table is named`() {
-        fun plan(after: Long) = QueryExplain(
-            steps = listOf(IndexStep("primary", "a, b", "b = 1", 3, 3, 4000, after, "generic exclusion search")), granulesTotal = 4000, granulesRead = after,
+    fun `generic exclusion search is named where the query still reads a real share of the table`() {
+        fun plan(total: Long, handed: Long, after: Long) = QueryExplain(
+            steps = listOf(
+                IndexStep("minmax", "ts", "ts >= 1", 125, 2, total, handed, null),
+                IndexStep("primary", "b", "b = 1", 2, 2, handed, after, "generic exclusion search"),
+            ),
+            granulesTotal = total, granulesRead = after,
         )
-        assertEquals("generic-search", AdviceRules.fromPlan(null, plan(3000), listOf("db.t"), 1, 30).single().rule)
-        assertNull(AdviceRules.fromPlan(null, plan(40), listOf("db.t"), 1, 30).firstOrNull())
+        val wide = AdviceRules.fromPlan(null, plan(4000, 4000, 3000), listOf("db.t"), 1, 30).single()
+        assertEquals("generic-search", wide.rule)
+        assertTrue("still reads 3,000 of the table's 4,000 granules" in wide.text && "(on b)" in wide.text, wide.text)
+        // The key narrows the read well, generic search or not.
+        assertNull(AdviceRules.fromPlan(null, plan(4000, 4000, 40), listOf("db.t"), 1, 30).firstOrNull())
+        // An index before the key already left almost nothing: the key keeping all 152 of 152 costs nothing.
+        assertNull(AdviceRules.fromPlan(null, plan(355_384, 152, 152), listOf("db.t"), 1, 30).firstOrNull())
+    }
+
+    @Test
+    fun `a query on a Buffer table that the table would answer from a projection is told so, and keeps its GROUP BY`() {
+        val sql = "SELECT count(*) FROM (SELECT hex FROM db.t_buf GROUP BY hex)"
+        val onTable = "SELECT count(*) FROM (SELECT hex FROM `db`.`t` GROUP BY hex)"
+        val names = listOf("db.t", "db.t_buf")
+        val fromProjection = QueryExplain(granulesTotal = 81, granulesRead = 81, projection = "c_hex")
+        val advice = AdviceRules.of(QueryParts.scope(sql), sql, onTable, fromProjection, names, 12, 30)
+        // The projection answers the GROUP BY; uniqExact would lose it.
+        assertEquals(listOf("through-buffer"), advice.map { it.rule })
+        assertEquals(onTable, advice.single().rewrite)
+        assertTrue("db.t_buf, a Buffer table in front of db.t" in advice.single().text && "from the projection c_hex" in advice.single().text, advice.single().text)
+
+        // Named directly, the same query has nothing to be told, and still no uniqExact.
+        assertTrue(AdviceRules.of(QueryParts.scope(onTable), onTable, onTable, fromProjection, names, 12, 30).isEmpty())
+        // Without a projection the groups are built to be counted, on the table or through the buffer.
+        val plain = QueryExplain(granulesTotal = 5000, granulesRead = 40)
+        assertEquals(listOf("count-of-groups"), AdviceRules.of(QueryParts.scope(sql), sql, onTable, plain, names, 12, 30).map { it.rule })
+    }
+
+    @Test
+    fun `a bare count on a Buffer table reads the table where the table itself would not read a row`() {
+        val names = listOf("db.t", "db.t_buf")
+        fun rules(sql: String, onTable: String, plan: QueryExplain = QueryExplain()) = AdviceRules.of(QueryParts.scope(sql), sql, onTable, plan, names, 5, 30).map { it.rule }
+        assertEquals(listOf("through-buffer"), rules("SELECT count(*) FROM db.t_buf", "SELECT count(*) FROM `db`.`t`"))
+        // A filter makes it a read like any other, and a plan that failed says nothing.
+        assertTrue(rules("SELECT count(*) FROM db.t_buf WHERE a = 1", "SELECT count(*) FROM `db`.`t` WHERE a = 1").isEmpty())
+        assertTrue(rules("SELECT count(*) FROM db.t_buf", "SELECT count(*) FROM `db`.`t`", QueryExplain(error = "no")).isEmpty())
+        assertTrue(rules("SELECT count(*) FROM db.t", "SELECT count(*) FROM db.t").isEmpty())
     }
 }
 

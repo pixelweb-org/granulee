@@ -5,8 +5,10 @@ import type {
   QueryComparison,
   TableQueries,
   ConnectionTest,
+  CreatedMcpToken,
   DatabaseDetail,
   DatabaseList,
+  McpAccess,
   Me,
   Opportunity,
   Overview,
@@ -95,6 +97,11 @@ export const api = {
   activateUser: (id: string) => request<User>('POST', `/users/${e(id)}/activate`),
   deactivateUser: (id: string) => request<User>('POST', `/users/${e(id)}/deactivate`),
   resetPassword: (id: string, password: string) => request<User>('POST', `/users/${e(id)}/password`, { password }),
+
+  mcpAccess: () => request<McpAccess>('GET', '/mcp'),
+  changeMcpAccess: (change: { enabled?: boolean; allowQueries?: boolean }) => request<McpAccess>('PUT', '/mcp', change),
+  createMcpToken: (name: string) => request<CreatedMcpToken>('POST', '/mcp/tokens', { name }),
+  revokeMcpToken: (id: string) => request<void>('DELETE', `/mcp/tokens/${e(id)}`),
 
   sources: () => request<Source[]>('GET', '/sources'),
   createSource: (input: SourceInput) => request<Source>('POST', '/sources', input),

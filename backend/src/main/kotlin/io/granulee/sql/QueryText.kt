@@ -10,7 +10,9 @@ fun cleanQuery(query: String): String =
 fun rewriteQuery(query: String, database: String, table: String, target: String): String {
     val name = Regex.escape(table)
     val db = Regex.escape(database)
-    val pattern = Regex("(?<![\\w.`])(?:`?$db`?\\.)?`?$name`?(?![\\w`.(])")
+    // With its database the name is the table also in front of a column (db.table.column). The bare name in front
+    // of a dot is left alone: it may be a database or an alias of the same name.
+    val pattern = Regex("(?<![\\w.`])(?:`?$db`?\\.`?$name`?(?![\\w`(])|`?$name`?(?![\\w`.(]))")
     return pattern.replace(cleanQuery(query)) { target }
 }
 

@@ -14,6 +14,11 @@ servers, trials on them, and a trial's `ALTER TABLE` statements if the source's 
 to run them. It speaks plain HTTP, so put a reverse proxy with TLS in front of it before it is reachable
 over a network you do not trust, and give its ClickHouse users only the grants you want it to use.
 
+Coding agents connect over MCP at `/mcp` with a token a user creates for themselves; it is off until then.
+A token reaches that user's data only and no tool changes anything on a ClickHouse server; see
+[Agents (MCP)](docs/mcp.md#security).
+
 Worth reporting in particular: any way to read or use another user's data source, scan or trial, to reach
-`/api/**` without a session, or to learn a password. [Running Granulee](docs/running.md#security) and
+`/api/**` without a session or `/mcp` without a valid token, to do more with a token than its tools allow,
+or to learn a password or a token. [Running Granulee](docs/running.md#security) and
 [ClickHouse access](docs/clickhouse-access.md) have the details.

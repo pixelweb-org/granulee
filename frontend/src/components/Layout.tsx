@@ -17,6 +17,7 @@ const NAV: { to: string; label: string; match: (path: string) => boolean }[] = [
   { to: '/recommendations', label: 'Recommendations', match: (p) => p.startsWith('/recommendations') },
   { to: '/trials', label: 'Trials', match: (p) => p.startsWith('/trials') },
   { to: '/sources', label: 'Data sources', match: (p) => p.startsWith('/sources') },
+  { to: '/mcp-access', label: 'MCP access', match: (p) => p.startsWith('/mcp-access') },
 ];
 
 function scanCaption(sources: Source[]): string {
