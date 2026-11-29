@@ -80,12 +80,21 @@ class AdviceTest {
     }
 
     @Test
-    fun `generic exclusion search that leaves most of the table is named`() {
-        fun plan(after: Long) = QueryExplain(
-            steps = listOf(IndexStep("primary", "a, b", "b = 1", 3, 3, 4000, after, "generic exclusion search")), granulesTotal = 4000, granulesRead = after,
+    fun `generic exclusion search is named where the query still reads a real share of the table`() {
+        fun plan(total: Long, handed: Long, after: Long) = QueryExplain(
+            steps = listOf(
+                IndexStep("minmax", "ts", "ts >= 1", 125, 2, total, handed, null),
+                IndexStep("primary", "b", "b = 1", 2, 2, handed, after, "generic exclusion search"),
+            ),
+            granulesTotal = total, granulesRead = after,
         )
-        assertEquals("generic-search", AdviceRules.fromPlan(null, plan(3000), listOf("db.t"), 1, 30).single().rule)
-        assertNull(AdviceRules.fromPlan(null, plan(40), listOf("db.t"), 1, 30).firstOrNull())
+        val wide = AdviceRules.fromPlan(null, plan(4000, 4000, 3000), listOf("db.t"), 1, 30).single()
+        assertEquals("generic-search", wide.rule)
+        assertTrue("still reads 3,000 of the table's 4,000 granules" in wide.text && "(on b)" in wide.text, wide.text)
+        // The key narrows the read well, generic search or not.
+        assertNull(AdviceRules.fromPlan(null, plan(4000, 4000, 40), listOf("db.t"), 1, 30).firstOrNull())
+        // An index before the key already left almost nothing: the key keeping all 152 of 152 costs nothing.
+        assertNull(AdviceRules.fromPlan(null, plan(355_384, 152, 152), listOf("db.t"), 1, 30).firstOrNull())
     }
 }
 

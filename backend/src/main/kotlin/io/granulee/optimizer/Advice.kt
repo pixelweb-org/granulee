@@ -181,13 +181,16 @@ internal object AdviceRules {
                 },
             )
         }
+        // Generic exclusion search is only worth a word where the query still reads a real share of the table:
+        // an index before it (min-max, partition) may already have cut the read down to almost nothing.
         val primary = plan.steps.firstOrNull { it.kind == "primary" && it.searchAlgorithm?.contains("generic", ignoreCase = true) == true }
-        if (primary != null && primary.granulesBefore >= MIN_GRANULES && primary.granulesAfter * 2 > primary.granulesBefore) {
+        if (primary != null && primary.granulesAfter * 2 > primary.granulesBefore && read >= MIN_GRANULES && read * WIDE_READ > total) {
             return listOf(
                 Advice(
                     "generic-search", 1, "The filter does not start at the first sorting-key column",
-                    "The primary key (${primary.name}) is searched with generic exclusion search and leaves ${Fmt.count(primary.granulesAfter)} of ${Fmt.count(primary.granulesBefore)} granules. " +
-                        "A filter on the first key column lets ClickHouse use binary search instead. Where the query cannot change, the table's recommendations say whether another sorting key fits its queries better.",
+                    "The query still reads ${Fmt.count(read)} of the table's ${Fmt.count(total)} granules. ClickHouse searches the primary key with generic exclusion search " +
+                        "(on ${primary.name}), which keeps ${Fmt.count(primary.granulesAfter)} of the ${Fmt.count(primary.granulesBefore)} granules it is handed. " +
+                        "A filter on the first key column lets it use binary search instead. Where the query cannot change, the table's recommendations say whether another sorting key fits its queries better.",
                     part, null, false,
                 ),
             )
@@ -197,4 +200,7 @@ internal object AdviceRules {
 
     // Below this a table is a few megabytes and reading all of it is not worth a word.
     private const val MIN_GRANULES = 100L
+
+    // A read counts as wide from one granule in this many.
+    private const val WIDE_READ = 20L
 }
